@@ -1,0 +1,22 @@
+[Unit]
+Description=nsvpn-warp watchdog (keeps WARP namespaces connected, auto-start/stop)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/nsvpn-warp watchdog-run
+Restart=on-failure
+RestartSec=10
+# Port forwards started by auto-start must outlive a service restart.
+KillMode=process
+# No PrivateTmp/ProtectHome/ProtectSystem/ProtectHostname: they give the
+# service its own mount view, and /run/netns mounts must be shared with the
+# rest of the system.
+NoNewPrivileges=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

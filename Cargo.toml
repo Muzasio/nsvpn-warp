@@ -1,0 +1,21 @@
+[package]
+name = "nsvpn-warp"
+version = "0.1.0"
+edition = "2021"
+description = "Run chosen apps inside Linux network namespaces that reach the internet only through free Cloudflare WARP"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+base64 = "0.22"
+libc = "0.2"
+eframe = "0.37.0"
+
+[profile.release]
+strip = true
+lto = true

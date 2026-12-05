@@ -1,0 +1,6 @@
+/target
+*.conf
+*.key
+.env
+/docs/*
+!/docs/images/
