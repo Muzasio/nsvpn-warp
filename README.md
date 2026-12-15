@@ -2,52 +2,142 @@
 
 **Run chosen apps inside their own network namespace, where free Cloudflare WARP is the only way out.**
 
-Each namespace gets its own free WARP account and WireGuard tunnel. Apps you add to a namespace see only that tunnel. The rest of the PC keeps the normal connection. If the tunnel stops, apps inside lose internet instead of leaking your IP.
+![Status: beta](https://img.shields.io/badge/status-beta-yellow)
+![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-blue)
+![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange)
+![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
+![Tunnel: WARP | MASQUE | WireGuard](https://img.shields.io/badge/tunnel-WARP%20%7C%20MASQUE%20%7C%20WireGuard-informational)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-## Requirements
+## What is nsvpn-warp?
 
-- Linux with WireGuard in the kernel (5.6 or newer)
-- `iproute2`, `wireguard-tools`, `util-linux` (`setpriv`), `curl`, `sudo`, `polkit` (for the window)
-- Rust 1.80+ to build
-- Optional, for `tunnel=masque`: [usque](https://github.com/Diniboy1123/usque) in `/usr/bin` or `/usr/local/bin`, owned by root (Arch: AUR package `usque`; others: build from its GitHub releases)
+A normal VPN sends **all** your traffic through the tunnel. If the tunnel drops, apps quietly fall back to your real connection.
 
-Arch / CachyOS:
+nsvpn-warp puts each app group in a closed-off network (a Linux network namespace). Each namespace gets its own free WARP account and tunnel. The rest of the PC keeps the normal connection.
 
+| | Normal VPN app | nsvpn-warp |
+|---|---|---|
+| Which apps use the tunnel | All of them | Only the ones you add |
+| If the tunnel drops | Apps show your real IP | Apps inside lose internet (kill switch) |
+| Cost | Paid account | Free Cloudflare WARP |
+| ISP blocks WireGuard | Stops working | Switch to `tunnel=masque` (looks like HTTPS) |
+
+**nsvpn-warp or pvpn?** They are two separate programs by the same author. Pick one:
+
+| | nsvpn-warp (this repo) | [pvpn](https://github.com/Muzasio/pvpn) |
+|---|---|---|
+| VPN account | **Not needed:** free Cloudflare WARP | **Needed:** your own provider (for example ProtonVPN) |
+| Tunnel | WARP, WARP over HTTPS (MASQUE), or your own WireGuard file | Your provider's OpenVPN or WireGuard files |
+| Separate groups of apps | Many namespaces, each with its own IP | One VPN at a time |
+| Menu | Window + commands | Tray icon + keyboard menu |
+| Written in | Rust | Bash + Python |
+| Choose it when | You want free, hidden IPs per app, or your ISP blocks VPNs | You already pay for a VPN and want only some apps on it |
+
+![nsvpn-warp window: one namespace connected through WARP, with Discord and Stremio inside](docs/images/gui.png)
+
+## Features
+
+- **Per-app namespaces:** each namespace has its own WARP identity, IP and tunnel.
+- **Kill switch by design:** the tunnel is the only route out of the namespace. No tunnel, no internet.
+- **Three tunnel types:** free WARP (WireGuard), WARP over HTTPS (MASQUE, via usque) or your own WireGuard file.
+- **Window and CLI:** a small window with one password prompt, or plain commands.
+- **Diagnose and Repair:** tests each part in order, names the one that fails, and tries fixes.
+- **Watchdog service:** repairs a dead tunnel, and can start namespaces at boot or stop them when apps close.
+- **Per-namespace rules:** DNS, IPv6, LAN access, port forwards, blocked ports/IPs and speed limits.
+- **Privacy options:** a private empty home folder, or hidden folders, for apps inside.
+- **Least privilege:** apps run as you, never as root. usque runs as `nobody` with only CAP_NET_ADMIN.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[App] --> B[Network namespace]
+    B --> C{Tunnel}
+    C -->|warp| D[WireGuard to WARP]
+    C -->|masque| E[usque HTTPS to WARP]
+    C -->|wireguard| F[Your WireGuard server]
+    D --> G[Internet]
+    E --> G
+    F --> G
+    H[Watchdog] -.checks and repairs.-> C
+    I[Rest of the PC] --> J[Normal connection]
 ```
-sudo pacman -S --needed iproute2 wireguard-tools util-linux curl rust
-```
 
-Debian / Ubuntu:
+## Quick start
 
-```
-sudo apt install iproute2 wireguard-tools util-linux curl cargo
-```
+**1. Requirements**
 
-## Build and install
+- Linux with systemd and WireGuard in the kernel (5.6 or newer)
+- `sudo` rights on your user
+- Optional, for `tunnel=masque`: [usque](https://github.com/Diniboy1123/usque) in `/usr/bin` or `/usr/local/bin`, owned by root (Arch: AUR package `usque`)
 
-```
-git clone <repo-url> nsvpn-warp
+**2. Install**
+
+```bash
+git clone https://github.com/Muzasio/nsvpn-warp.git
 cd nsvpn-warp
-cargo build --release
+./install.sh
+```
+
+Run it as your normal user, not with `sudo`. It asks for your password once. Then it installs the missing packages, builds the program and adds **nsvpn-warp** to the app menu (Network).
+
+**3. Use it**
+
+Open **nsvpn-warp** from the app menu, or use the commands. Run every command as your normal user: the tool calls `sudo` itself.
+
+```bash
+nsvpn-warp ns add warp --accept-tos
+nsvpn-warp app add warp firefox -- firefox
+nsvpn-warp run warp firefox
+```
+
+`--accept-tos` accepts the Cloudflare WARP terms of service for the new free account.
+
+**Installer options**
+
+| Option | What it does |
+|---|---|
+| *(none)* | Install, or update if already installed |
+| `--watchdog` | Also turn the watchdog service on (starts at boot) |
+| `--no-system` | Don't install system packages |
+| `--yes` | Don't ask questions |
+| `--dry-run` | Show what would be done, change nothing |
+| `--uninstall` | Remove the program, keep namespaces and settings |
+| `--uninstall --purge` | Also delete every namespace, its WARP account and all settings |
+
+**Update:** run `git pull` in the nsvpn-warp folder, then `./install.sh` again.
+
+**Remove nsvpn-warp**
+
+```bash
+./install.sh --uninstall --purge
+```
+
+Leave out `--purge` to keep your namespaces and settings.
+
+**Manual install (without the installer)**
+
+System packages:
+
+| Distro | Command |
+|---|---|
+| Arch | `sudo pacman -S --needed iproute2 wireguard-tools util-linux curl nftables polkit libnotify rust` |
+| Debian / Ubuntu | `sudo apt install iproute2 wireguard-tools util-linux curl nftables pkexec libnotify-bin cargo` |
+| Fedora | `sudo dnf install iproute iproute-tc wireguard-tools util-linux curl nftables polkit libnotify cargo` |
+
+The program needs Rust 1.95 or newer. If your distro's Rust is older, install it with [rustup](https://rustup.rs).
+
+```bash
+cargo build --release --locked
 sudo install -o root -g root -m 755 target/release/nsvpn-warp /usr/local/bin/nsvpn-warp
 sudo install -o root -g root -m 644 data/org.nsvpn-warp.policy /usr/share/polkit-1/actions/
 sudo install -o root -g root -m 644 data/nsvpn-warp.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-The service is the watchdog. It stays off until you turn it on (`nsvpn-warp watchdog on` or the window's top bar).
+The program must be root-owned. It refuses to ask for root when run from a folder your user can write to (for example `target/`). Otherwise another program running as you could swap it and get root.
 
-It must be installed root-owned. The tool refuses to ask for root when run from a folder your user can write to (for example `target/`), because a program running as you could then swap the binary and get root.
-
-## Use
-
-Run every command as your normal user. The tool calls `sudo` itself. Apps are started as you, never as root.
-
-```
-nsvpn-warp ns add warp --accept-tos
-nsvpn-warp app add warp stremio -- stremio
-nsvpn-warp run warp stremio
-```
+**Commands**
 
 | Command | What it does |
 |---|---|
@@ -131,17 +221,15 @@ Set when creating (`--set key=value`) or later (`ns set`). Defaults in bold.
 | Repair did not help | The block is on the ISP or Cloudflare side. Try again later, or switch `tunnel` (warp ↔ masque) |
 | usque details | `sudo tail -25 /run/nsvpn-warp/<ns>.masque/usque.log` |
 
-## Remove
+## Status
 
-```
-nsvpn-warp ns del warp
-sudo rm /usr/local/bin/nsvpn-warp
-sudo systemctl disable --now nsvpn-warp.service
-sudo rm /etc/systemd/system/nsvpn-warp.service
-sudo rm /usr/share/polkit-1/actions/org.nsvpn-warp.policy
-sudo rm -r /etc/nsvpn-warp /var/lib/nsvpn-warp
-```
+- **Tested:** Arch-based Linux (KDE Plasma, Wayland). `tunnel=masque` over HTTP/2 (warp=on, no leak when usque is stopped), namespaces, apps, Run, Check, LAN, port forwards, the window, the watchdog service, Diagnose and Repair, installer dry-run (install and uninstall). 35 unit tests pass.
+- **Not tested yet:** `tunnel=wireguard` with a provider file, Debian/Ubuntu, Fedora, GNOME and other desktops, watchdog restart after `pkill usque`.
+
+## Versions
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## License
 
-MIT
+[MIT](LICENSE)
