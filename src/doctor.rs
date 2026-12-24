@@ -204,7 +204,7 @@ pub fn repair(dir: &Path, ns: &str, accept_tos: bool) -> Result<(), String> {
     println!("[1/3] restart the tunnel");
     let r = match n.settings.tunnel {
         Tunnel::Masque => netns::reattach_masque(ns, &n),
-        _ => netns::load_keys(ns, &n, None),
+        _ => netns::load_keys(ns, &n),
     };
     match r {
         Ok(()) if netns::wait_traffic(ns, SETTLE) => return fixed("restarted"),
@@ -246,7 +246,7 @@ pub fn repair(dir: &Path, ns: &str, accept_tos: bool) -> Result<(), String> {
                     return fixed(&format!("server {ep} works (saved)"));
                 }
             }
-            let _ = netns::load_keys(ns, &n, None);
+            let _ = netns::load_keys(ns, &n);
         }
         _ => println!("[2/3] skipped (own WireGuard file)"),
     }

@@ -122,11 +122,11 @@ pub fn warp_endpoint(w: &WarpAccount, port: u16) -> String {
 }
 
 /// Load the tunnel keys into the interface (also used to reconnect).
-pub fn load_keys(ns: &str, cfg: &Namespace, warp_port: Option<u16>) -> Result<(), String> {
+pub fn load_keys(ns: &str, cfg: &Namespace) -> Result<(), String> {
     let text = match cfg.settings.tunnel {
         Tunnel::Warp => {
             let w = cfg.warp.as_ref().ok_or("no WARP account")?;
-            warp_conf(w, &warp_endpoint(w, warp_port.unwrap_or(cfg.settings.warp_port)))
+            warp_conf(w, &warp_endpoint(w, cfg.settings.warp_port))
         }
         Tunnel::Wireguard => crate::wgfile::resolve_endpoints(&cfg.wg.as_ref().ok_or("no WireGuard file")?.setconf)?,
         Tunnel::Masque | Tunnel::None => return Ok(()),
@@ -211,7 +211,7 @@ fn build(ns: &str, cfg: &Namespace) -> Result<(), String> {
                 return Err(e);
             }
             println!("[3/8] load {} keys", s.tunnel.as_str());
-            load_keys(ns, cfg, None)?;
+            load_keys(ns, cfg)?;
         }
         println!("[4/8] addresses and routes");
         set_routes(ns, cfg)?;
@@ -398,7 +398,7 @@ pub fn refresh_tunnel(ns: &str, cfg: &Namespace) -> Result<(), String> {
     }
     let (n, i) = (netns_name(ns), iface_name(ns));
     cmd("ip", &["-n", &n, "addr", "flush", "dev", &i])?;
-    load_keys(ns, cfg, None)?;
+    load_keys(ns, cfg)?;
     let mut v6 = false;
     for a in addresses(cfg) {
         let is6 = a.contains(':');

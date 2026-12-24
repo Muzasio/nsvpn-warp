@@ -154,7 +154,7 @@ pub fn serve() -> Result<(), String> {
                     r.map(|()| format!("try server {ep}"))
                 }
                 // Own WireGuard file: reload it (resolves host names again).
-                _ => netns::load_keys(name, n, None).map(|()| "reload keys".to_string()),
+                _ => netns::load_keys(name, n).map(|()| "reload keys".to_string()),
             };
             match res {
                 Ok(what) => println!("{name}: tunnel down, attempt {}: {what}", w.fails),
